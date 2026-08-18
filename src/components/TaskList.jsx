@@ -1,13 +1,28 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export default function TaskList({ api, role }) {
   const [status, setStatus] = useState("");
-  const [sort, setSort] = useState("-created_at");
+  const [sort, setSort] = useState("-createdAt");
   const [limit, setLimit] = useState(10);
   const [offset, setOffset] = useState(0);
   const [data, setData] = useState({ total: 0, items: [] });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const imageUrlsRef = useRef({});
+  const [loadingImageIds, setLoadingImageIds] = useState(new Set());
+
+  useEffect(() => {
+    const previousUrls = imageUrlsRef.current;
+    imageUrlsRef.current = {};
+    Object.values(previousUrls).forEach((url) => URL.revokeObjectURL(url));
+    setLoadingImageIds(new Set());
+  }, [data.items]);
+
+  useEffect(() => () => {
+    const urls = imageUrlsRef.current;
+    imageUrlsRef.current = {};
+    Object.values(urls).forEach((url) => URL.revokeObjectURL(url));
+  }, []);
 
   const query = useMemo(() => {
     const q = new URLSearchParams();
@@ -18,28 +33,52 @@ export default function TaskList({ api, role }) {
     return q.toString();
   }, [status, sort, limit, offset]);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setBusy(true);
     setErr("");
     try {
       const res = await api.get(`fractals?${query}`).json();
       setData(res);
-    } catch (e) {
+    } catch {
       setErr("Failed to load tasks.");
     } finally {
       setBusy(false);
     }
-  };
+  }, [api, query]);
 
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [query]);
+  useEffect(() => { load(); }, [load]);
 
   const del = async (id) => {
     if (!confirm("Delete this task? (admin only)")) return;
     try {
       await api.delete(`fractals/${id}`).json();
       load();
-    } catch (e) {
+    } catch {
       alert("Delete failed (admin only).");
+    }
+  };
+
+  const openImage = async (task) => {
+    const existingUrl = imageUrlsRef.current[task.id];
+    if (existingUrl) {
+      window.open(existingUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (loadingImageIds.has(task.id)) return;
+    setLoadingImageIds((ids) => new Set(ids).add(task.id));
+    try {
+      const blob = await api.get(`fractals/${task.id}/image`).blob();
+      const url = URL.createObjectURL(blob);
+      imageUrlsRef.current = { ...imageUrlsRef.current, [task.id]: url };
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch {
+      setErr("Failed to load image.");
+    } finally {
+      setLoadingImageIds((ids) => {
+        const next = new Set(ids);
+        next.delete(task.id);
+        return next;
+      });
     }
   };
 
@@ -59,8 +98,8 @@ export default function TaskList({ api, role }) {
 
         <label>Sort</label>
         <select value={sort} onChange={(e) => setSort(e.target.value)}>
-          <option value="-created_at">Newest</option>
-          <option value="created_at">Oldest</option>
+          <option value="-createdAt">Newest</option>
+          <option value="createdAt">Oldest</option>
           <option value="-duration_ms">Longest duration</option>
           <option value="duration_ms">Shortest duration</option>
           <option value="-max_iter">Max iter desc</option>
@@ -92,8 +131,10 @@ export default function TaskList({ api, role }) {
               <td>{t.max_iter}</td>
               <td>{t.duration_ms ?? "-"}</td>
               <td>
-                {t.image_url ? (
-                  <a href={`${import.meta.env.VITE_API_BASE_URL}${t.image_url}`} target="_blank">open</a>
+                {t.image_exists ? (
+                  <button onClick={() => openImage(t)} disabled={loadingImageIds.has(t.id)}>
+                    {loadingImageIds.has(t.id) ? "loading…" : "open"}
+                  </button>
                 ) : "-"}
               </td>
               {role === "admin" && (

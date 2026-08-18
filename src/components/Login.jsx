@@ -1,8 +1,8 @@
 import React, { useState } from "react";
 
 export default function Login({ onLogin }) {
-  const [username, setU] = useState("bob");
-  const [password, setP] = useState("bob123");
+  const [username, setU] = useState("");
+  const [password, setP] = useState("");
   const [err, setErr] = useState("");
 
   const submit = async (e) => {
@@ -10,7 +10,7 @@ export default function Login({ onLogin }) {
     setErr("");
     try {
       await onLogin(username, password);
-    } catch (e) {
+    } catch {
       setErr("Invalid credentials or server unreachable.");
     }
   };
@@ -25,9 +25,6 @@ export default function Login({ onLogin }) {
         <input type="password" value={password} onChange={(e) => setP(e.target.value)} />
         {err && <div className="error">{err}</div>}
         <button type="submit">Login</button>
-        <div className="hint">
-          Try <code>alice/alice123</code> (admin) or <code>bob/bob123</code> (user)
-        </div>
       </form>
     </div>
   );

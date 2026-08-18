@@ -1,4 +1,19 @@
-# React + Vite
+# Fractal CPU Loader
+
+## Security / configuration
+
+Copy `.env.example` and `server/.env.example` to `.env` files before running
+the frontend and server. Set a random `JWT_SECRET` of at least 32 characters,
+and provide `AUTH_USERS` as a JSON map of usernames to `admin` or `user` roles
+with `scrypt:<saltHex>:<hashHex>` password hashes. Generate a hash with:
+
+```sh
+cd server
+npm run hash-password -- 'your-password'
+```
+
+Never commit `.env` files, JWT secrets, or password hashes. Use
+`CORS_ORIGINS` for a comma-separated list of allowed frontend origins.
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
