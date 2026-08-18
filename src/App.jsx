@@ -1,33 +1,28 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { login, v1 } from "./api";
+import { API_BASE, login, v1 } from "./api";
+import { clearStoredToken, decodeToken, getStoredToken, setStoredToken } from "./lib/auth";
 import Login from "./components/Login";
 import GenerateForm from "./components/GenerateForm";
 import TaskList from "./components/TaskList";
 
 export default function App() {
-  const [token, setToken] = useState(localStorage.getItem("jwt") || "");
+  const [token, setToken] = useState(getStoredToken());
   const [me, setMe] = useState(null); // { username, role } decoded from JWT payload (optional)
   const authed = !!token;
 
   useEffect(() => {
-    if (!token) return setMe(null);
-    try {
-      const payload = JSON.parse(atob(token.split(".")[1]));
-      setMe({ username: payload.sub, role: payload.role });
-    } catch {
-      setMe(null);
-    }
+    setMe(token ? decodeToken(token) : null);
   }, [token]);
 
   const api = useMemo(() => (token ? v1(token) : null), [token]);
 
   const handleLogin = async (u, p) => {
     const res = await login(u, p);
-    localStorage.setItem("jwt", res.access_token);
+    setStoredToken(res.access_token);
     setToken(res.access_token);
   };
   const handleLogout = () => {
-    localStorage.removeItem("jwt");
+    clearStoredToken();
     setToken("");
   };
 
@@ -54,7 +49,7 @@ export default function App() {
       </section>
 
       <footer className="footer">
-        <small>API: {import.meta.env.VITE_API_BASE_URL}</small>
+        <small>API: {API_BASE}</small>
       </footer>
     </div>
   );

@@ -2,11 +2,11 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import morgan from "morgan";
-import fs from "fs";
-import path from "path";
 import { issueToken, USERS, requireAuth, requireAdmin } from "./auth.js";
 import { generateFractalPNG } from "./compute.js";
 import { paths, createTask, updateTask, getTask, deleteTask, listTasks } from "./db.js";
+import { imageExists, imagePath, imageUrl, removeImage } from "./images.js";
+import { clampInt, loadTask, nowIso, randomId } from "./http.js";
 
 const app = express();
 const PORT = Number(process.env.PORT || 8000);
@@ -20,7 +20,7 @@ app.use("/images", express.static(paths.IMG_DIR));
 
 // Health
 app.get("/api/v1/health", (req, res) => {
-  res.json({ ok: true, service: "fractal", time: new Date().toISOString() });
+  res.json({ ok: true, service: "fractal", time: nowIso() });
 });
 
 // --- Auth (hard-coded users) ---
@@ -35,15 +35,14 @@ app.post("/login", (req, res) => {
 // --- Generate (CPU-intensive) ---
 app.post("/api/v1/fractals/generate", requireAuth, async (req, res) => {
   const p = req.body || {};
-  const taskId = cryptoRandomId();
-  const outfile = path.join(paths.IMG_DIR, `${taskId}.png`);
+  const taskId = randomId();
 
   const baseDoc = {
     id: taskId,
     user: req.user.username,
     role: req.user.role,
     status: "IN_PROGRESS",
-    createdAt: new Date().toISOString(),
+    createdAt: nowIso(),
     width: p.width ?? 1920,
     height: p.height ?? 1080,
     max_iter: p.max_iter ?? 3000,
@@ -63,27 +62,27 @@ app.post("/api/v1/fractals/generate", requireAuth, async (req, res) => {
       yCenter: p.y_center ?? 0.0,
       juliaRe: p.julia_c_re ?? 0.285,
       juliaIm: p.julia_c_im ?? 0.01,
-      outPath: outfile
+      outPath: imagePath(taskId)
     });
     const duration_ms = Math.round(performance.now() - started);
     await updateTask(taskId, {
       status: "COMPLETED",
-      completedAt: new Date().toISOString(),
+      completedAt: nowIso(),
       duration_ms,
-      image_url: `/images/${taskId}.png`
+      image_url: imageUrl(taskId)
     });
     const doc = await getTask(taskId);
     res.json(doc);
-  } catch (e) {
-    await updateTask(taskId, { status: "FAILED", completedAt: new Date().toISOString() });
+  } catch {
+    await updateTask(taskId, { status: "FAILED", completedAt: nowIso() });
     res.status(500).json({ error: "Processing failed" });
   }
 });
 
 // --- List with pagination/filter/sort ---
 app.get("/api/v1/fractals", requireAuth, async (req, res) => {
-  const limit = Math.max(1, Math.min(100, Number(req.query.limit ?? 20)));
-  const offset = Math.max(0, Number(req.query.offset ?? 0));
+  const limit = clampInt(req.query.limit, { min: 1, max: 100, fallback: 20 });
+  const offset = clampInt(req.query.offset, { min: 0, max: Number.MAX_SAFE_INTEGER, fallback: 0 });
   const status = req.query.status;
   const sort = req.query.sort || "-createdAt";
   const { total, items } = await listTasks({
@@ -95,28 +94,16 @@ app.get("/api/v1/fractals", requireAuth, async (req, res) => {
 });
 
 // --- Get image (explicit endpoint, though static /images also works) ---
-app.get("/api/v1/fractals/:id/image", requireAuth, async (req, res) => {
-  const t = await getTask(req.params.id);
-  if (!t) return res.status(404).json({ error: "Not found" });
-  const file = path.join(paths.IMG_DIR, `${t.id}.png`);
-  if (!fs.existsSync(file)) return res.status(404).json({ error: "File missing" });
-  res.sendFile(file);
+app.get("/api/v1/fractals/:id/image", requireAuth, loadTask, (req, res) => {
+  if (!imageExists(req.task.id)) return res.status(404).json({ error: "File missing" });
+  res.sendFile(imagePath(req.task.id));
 });
 
 // --- Admin delete ---
-app.delete("/api/v1/fractals/:id", requireAuth, requireAdmin, async (req, res) => {
-  const t = await getTask(req.params.id);
-  if (!t) return res.status(404).json({ error: "Not found" });
-  const file = path.join(paths.IMG_DIR, `${t.id}.png`);
-  try { fs.existsSync(file) && fs.unlinkSync(file); } catch {}
-  await deleteTask(t.id);
-  res.json({ deleted: t.id });
+app.delete("/api/v1/fractals/:id", requireAuth, requireAdmin, loadTask, async (req, res) => {
+  removeImage(req.task.id);
+  await deleteTask(req.task.id);
+  res.json({ deleted: req.task.id });
 });
 
 app.listen(PORT, () => console.log(`API on http://127.0.0.1:${PORT}`));
-
-// small helper
-function cryptoRandomId() {
-  return [...crypto.getRandomValues(new Uint8Array(16))]
-    .map(b => b.toString(16).padStart(2, "0")).join("");
-}

@@ -1,4 +1,7 @@
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
+import { assetUrl } from "../api";
+import { useAsyncAction } from "../hooks/useAsyncAction";
+import { NumberField, SelectField } from "./Field";
 
 const defaults = {
   fractal: "mandelbrot",
@@ -12,49 +15,46 @@ const defaults = {
   julia_c_im: 0.01,
 };
 
+const fractalOptions = [
+  { value: "mandelbrot", label: "Mandelbrot" },
+  { value: "julia", label: "Julia" },
+];
+
 export default function GenerateForm({ api }) {
   const [form, setForm] = useState(defaults);
-  const [busy, setBusy] = useState(false);
   const [last, setLast] = useState(null);
-  const [err, setErr] = useState("");
 
   const set = (k) => (e) =>
     setForm((f) => ({ ...f, [k]: e.target.type === "number" ? Number(e.target.value) : e.target.value }));
 
-  const submit = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    setErr("");
-    try {
-      const res = await api.post("fractals/generate", { json: form }).json();
+  const generate = useCallback(
+    async (params) => {
+      const res = await api.post("fractals/generate", { json: params }).json();
       setLast(res);
-    } catch (e) {
-      setErr("Generation failed.");
-    } finally {
-      setBusy(false);
-    }
+    },
+    [api],
+  );
+  const { busy, err, run } = useAsyncAction(generate, "Generation failed.");
+
+  const submit = (e) => {
+    e.preventDefault();
+    run(form);
   };
 
   return (
     <>
       <form className="grid" onSubmit={submit}>
-        <div>
-          <label>Fractal</label>
-          <select value={form.fractal} onChange={set("fractal")}>
-            <option value="mandelbrot">Mandelbrot</option>
-            <option value="julia">Julia</option>
-          </select>
-        </div>
-        <div><label>Width</label><input type="number" value={form.width} onChange={set("width")} /></div>
-        <div><label>Height</label><input type="number" value={form.height} onChange={set("height")} /></div>
-        <div><label>Max Iter</label><input type="number" value={form.max_iter} onChange={set("max_iter")} /></div>
-        <div><label>Zoom</label><input type="number" step="0.1" value={form.zoom} onChange={set("zoom")} /></div>
-        <div><label>X Center</label><input type="number" step="0.01" value={form.x_center} onChange={set("x_center")} /></div>
-        <div><label>Y Center</label><input type="number" step="0.01" value={form.y_center} onChange={set("y_center")} /></div>
+        <SelectField label="Fractal" value={form.fractal} onChange={set("fractal")} options={fractalOptions} />
+        <NumberField label="Width" value={form.width} onChange={set("width")} />
+        <NumberField label="Height" value={form.height} onChange={set("height")} />
+        <NumberField label="Max Iter" value={form.max_iter} onChange={set("max_iter")} />
+        <NumberField label="Zoom" step="0.1" value={form.zoom} onChange={set("zoom")} />
+        <NumberField label="X Center" step="0.01" value={form.x_center} onChange={set("x_center")} />
+        <NumberField label="Y Center" step="0.01" value={form.y_center} onChange={set("y_center")} />
         {form.fractal === "julia" && (
           <>
-            <div><label>Julia c (Re)</label><input type="number" step="0.001" value={form.julia_c_re} onChange={set("julia_c_re")} /></div>
-            <div><label>Julia c (Im)</label><input type="number" step="0.001" value={form.julia_c_im} onChange={set("julia_c_im")} /></div>
+            <NumberField label="Julia c (Re)" step="0.001" value={form.julia_c_re} onChange={set("julia_c_re")} />
+            <NumberField label="Julia c (Im)" step="0.001" value={form.julia_c_im} onChange={set("julia_c_im")} />
           </>
         )}
         <div className="row">
@@ -67,9 +67,9 @@ export default function GenerateForm({ api }) {
       {last && last.image_url && (
         <div className="preview">
           <h3>Latest Output</h3>
-          <img src={`${import.meta.env.VITE_API_BASE_URL}${last.image_url}`} alt="fractal" />
+          <img src={assetUrl(last.image_url)} alt="fractal" />
           <div className="row">
-            <a className="link" href={`${import.meta.env.VITE_API_BASE_URL}${last.image_url}`} target="_blank">Open</a>
+            <a className="link" href={assetUrl(last.image_url)} target="_blank">Open</a>
             <span>• {last.duration_ms} ms</span>
           </div>
         </div>
