@@ -10,7 +10,7 @@ export default function Login({ onLogin }) {
     setErr("");
     try {
       await onLogin(username, password);
-    } catch (e) {
+    } catch {
       setErr("Invalid credentials or server unreachable.");
     }
   };

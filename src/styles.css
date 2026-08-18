@@ -20,7 +20,8 @@ input, select { width:100%; padding:8px; border-radius:8px; border:1px solid #2a
 .table th, .table td { border-bottom:1px solid #202734; padding:8px; font-size:14px; }
 .table th { text-align:left; opacity:.8; }
 
-.toolbar { display:flex; gap:12px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+.toolbar { display:flex; gap:12px; align-items:flex-end; margin-bottom:12px; flex-wrap:wrap; }
+.toolbar > div { min-width:140px; }
 .pager { display:flex; gap:12px; align-items:center; justify-content:flex-end; margin-top:12px; }
 
 .preview { margin-top:16px; }

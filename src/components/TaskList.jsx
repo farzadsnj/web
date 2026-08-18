@@ -1,4 +1,25 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { assetUrl } from "../api";
+import { useAsyncAction } from "../hooks/useAsyncAction";
+import { SelectField } from "./Field";
+
+const statusOptions = [
+  { value: "", label: "(any)" },
+  { value: "IN_PROGRESS", label: "IN_PROGRESS" },
+  { value: "COMPLETED", label: "COMPLETED" },
+  { value: "FAILED", label: "FAILED" },
+];
+
+const sortOptions = [
+  { value: "-created_at", label: "Newest" },
+  { value: "created_at", label: "Oldest" },
+  { value: "-duration_ms", label: "Longest duration" },
+  { value: "duration_ms", label: "Shortest duration" },
+  { value: "-max_iter", label: "Max iter desc" },
+  { value: "max_iter", label: "Max iter asc" },
+];
+
+const pageSizeOptions = [5, 10, 20, 50].map((n) => ({ value: n, label: String(n) }));
 
 export default function TaskList({ api, role }) {
   const [status, setStatus] = useState("");
@@ -6,8 +27,6 @@ export default function TaskList({ api, role }) {
   const [limit, setLimit] = useState(10);
   const [offset, setOffset] = useState(0);
   const [data, setData] = useState({ total: 0, items: [] });
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
 
   const query = useMemo(() => {
     const q = new URLSearchParams();
@@ -18,27 +37,20 @@ export default function TaskList({ api, role }) {
     return q.toString();
   }, [status, sort, limit, offset]);
 
-  const load = async () => {
-    setBusy(true);
-    setErr("");
-    try {
-      const res = await api.get(`fractals?${query}`).json();
-      setData(res);
-    } catch (e) {
-      setErr("Failed to load tasks.");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const fetchTasks = useCallback(async () => {
+    const res = await api.get(`fractals?${query}`).json();
+    setData(res);
+  }, [api, query]);
+  const { busy, err, run: load } = useAsyncAction(fetchTasks, "Failed to load tasks.");
 
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [query]);
+  useEffect(() => { load(); }, [load]);
 
   const del = async (id) => {
     if (!confirm("Delete this task? (admin only)")) return;
     try {
       await api.delete(`fractals/${id}`).json();
       load();
-    } catch (e) {
+    } catch {
       alert("Delete failed (admin only).");
     }
   };
@@ -49,28 +61,21 @@ export default function TaskList({ api, role }) {
   return (
     <>
       <div className="toolbar">
-        <label>Status</label>
-        <select value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">(any)</option>
-          <option value="IN_PROGRESS">IN_PROGRESS</option>
-          <option value="COMPLETED">COMPLETED</option>
-          <option value="FAILED">FAILED</option>
-        </select>
+        <SelectField
+          label="Status"
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+          options={statusOptions}
+        />
 
-        <label>Sort</label>
-        <select value={sort} onChange={(e) => setSort(e.target.value)}>
-          <option value="-created_at">Newest</option>
-          <option value="created_at">Oldest</option>
-          <option value="-duration_ms">Longest duration</option>
-          <option value="duration_ms">Shortest duration</option>
-          <option value="-max_iter">Max iter desc</option>
-          <option value="max_iter">Max iter asc</option>
-        </select>
+        <SelectField label="Sort" value={sort} onChange={(e) => setSort(e.target.value)} options={sortOptions} />
 
-        <label>Page size</label>
-        <select value={limit} onChange={(e) => { setLimit(Number(e.target.value)); setOffset(0); }}>
-          <option>5</option><option>10</option><option>20</option><option>50</option>
-        </select>
+        <SelectField
+          label="Page size"
+          value={limit}
+          onChange={(e) => { setLimit(Number(e.target.value)); setOffset(0); }}
+          options={pageSizeOptions}
+        />
 
         <button onClick={load} disabled={busy}>Refresh</button>
       </div>
@@ -93,7 +98,7 @@ export default function TaskList({ api, role }) {
               <td>{t.duration_ms ?? "-"}</td>
               <td>
                 {t.image_url ? (
-                  <a href={`${import.meta.env.VITE_API_BASE_URL}${t.image_url}`} target="_blank">open</a>
+                  <a href={assetUrl(t.image_url)} target="_blank">open</a>
                 ) : "-"}
               </td>
               {role === "admin" && (
