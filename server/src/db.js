@@ -35,6 +35,6 @@ export async function listTasks({ owner, isAdmin, status, limit = 20, offset = 0
   const field = sort.replace(/^[+-]/, "");
   const sortObj = { [field || "createdAt"]: dir };
   const total = await Tasks.count(q);
-  const items = await Tasks.cfind(q).sort(sortObj).skip(offset).limit(limit).exec();
+  const items = await Tasks.find(q).sort(sortObj).skip(offset).limit(limit);
   return { total, items };
 }
