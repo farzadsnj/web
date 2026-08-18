@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 const defaults = {
   fractal: "mandelbrot",
@@ -16,7 +16,12 @@ export default function GenerateForm({ api }) {
   const [form, setForm] = useState(defaults);
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState(null);
+  const [imageUrl, setImageUrl] = useState("");
   const [err, setErr] = useState("");
+
+  useEffect(() => () => {
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+  }, [imageUrl]);
 
   const set = (k) => (e) =>
     setForm((f) => ({ ...f, [k]: e.target.type === "number" ? Number(e.target.value) : e.target.value }));
@@ -28,7 +33,9 @@ export default function GenerateForm({ api }) {
     try {
       const res = await api.post("fractals/generate", { json: form }).json();
       setLast(res);
-    } catch (e) {
+      const blob = await api.get(`fractals/${res.id}/image`).blob();
+      setImageUrl(URL.createObjectURL(blob));
+    } catch {
       setErr("Generation failed.");
     } finally {
       setBusy(false);
@@ -64,12 +71,12 @@ export default function GenerateForm({ api }) {
 
       {err && <div className="error">{err}</div>}
 
-      {last && last.image_url && (
+      {last && last.image_exists && imageUrl && (
         <div className="preview">
           <h3>Latest Output</h3>
-          <img src={`${import.meta.env.VITE_API_BASE_URL}${last.image_url}`} alt="fractal" />
+          <img src={imageUrl} alt="fractal" />
           <div className="row">
-            <a className="link" href={`${import.meta.env.VITE_API_BASE_URL}${last.image_url}`} target="_blank">Open</a>
+            <a className="link" href={imageUrl} target="_blank" rel="noreferrer">Open</a>
             <span>• {last.duration_ms} ms</span>
           </div>
         </div>
