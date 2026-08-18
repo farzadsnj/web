@@ -22,7 +22,7 @@ app.disable("x-powered-by");
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin || corsOrigins.includes(origin)) return callback(null, true);
-    callback(new Error("Origin not allowed"));
+    callback(null, false);
   },
   methods: ["GET", "POST", "DELETE", "OPTIONS"],
   credentials: false
@@ -142,9 +142,7 @@ app.delete("/api/v1/fractals/:id", requireAuth, requireAdmin, async (req, res) =
 app.listen(PORT, () => console.log(`API on http://127.0.0.1:${PORT}`));
 
 function cryptoRandomId() {
-  return randomBytes(16)
-    .toJSON().data
-    .map(b => b.toString(16).padStart(2, "0")).join("");
+  return randomBytes(16).toString("hex");
 }
 
 function queryNumber(value, fallback) {

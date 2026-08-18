@@ -3,11 +3,16 @@ import jwt from "jsonwebtoken";
 
 const roles = new Set(["admin", "user"]);
 const JWT_SECRET = process.env.JWT_SECRET;
-const JWT_EXP_MINUTES = Number(process.env.JWT_EXP_MINUTES || 60);
+const jwtExpValue = process.env.JWT_EXP_MINUTES;
+const JWT_EXP_MINUTES = jwtExpValue === undefined ? 60 : Number(jwtExpValue);
 const DUMMY_HASH = scryptSync("invalid-password", Buffer.alloc(16), 64);
 
 if (!JWT_SECRET || JWT_SECRET.length < 32) {
   throw new Error("JWT_SECRET must be set and at least 32 characters long");
+}
+
+if (!Number.isFinite(JWT_EXP_MINUTES) || JWT_EXP_MINUTES <= 0) {
+  throw new Error("JWT_EXP_MINUTES must be a positive number");
 }
 
 if (!process.env.AUTH_USERS) {
@@ -18,7 +23,8 @@ let users;
 try {
   const parsed = JSON.parse(process.env.AUTH_USERS);
   if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") throw new Error();
-  users = Object.fromEntries(Object.entries(parsed).map(([username, user]) => {
+  users = Object.create(null);
+  for (const [username, user] of Object.entries(parsed)) {
     if (!username || !user || typeof user !== "object" || Array.isArray(user) ||
         !roles.has(user.role) || typeof user.passwordHash !== "string") {
       throw new Error();
@@ -26,12 +32,12 @@ try {
     const match = /^scrypt:([0-9a-f]+):([0-9a-f]+)$/i.exec(user.passwordHash);
     if (!match || !match[1].length || !match[2].length ||
         match[1].length % 2 || match[2].length % 2) throw new Error();
-    return [username, {
+    users[username] = {
       role: user.role,
       salt: Buffer.from(match[1], "hex"),
       hash: Buffer.from(match[2], "hex")
-    }];
-  }));
+    };
+  }
   if (!Object.keys(users).length) throw new Error();
 } catch {
   throw new Error("AUTH_USERS must be valid JSON mapping usernames to roles and scrypt password hashes");

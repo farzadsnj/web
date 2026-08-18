@@ -8,39 +8,21 @@ export default function TaskList({ api, role }) {
   const [data, setData] = useState({ total: 0, items: [] });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [imageUrls, setImageUrls] = useState({});
   const imageUrlsRef = useRef({});
+  const [loadingImageIds, setLoadingImageIds] = useState(new Set());
 
   useEffect(() => {
-    let cancelled = false;
     const previousUrls = imageUrlsRef.current;
     imageUrlsRef.current = {};
     Object.values(previousUrls).forEach((url) => URL.revokeObjectURL(url));
-    const loadImages = async () => {
-      const urls = {};
-      await Promise.all(data.items.filter((task) => task.image_exists).map(async (task) => {
-        try {
-          const blob = await api.get(`fractals/${task.id}/image`).blob();
-          urls[task.id] = URL.createObjectURL(blob);
-        } catch {
-          urls[task.id] = "";
-        }
-      }));
-      if (cancelled) {
-        Object.values(urls).forEach((url) => URL.revokeObjectURL(url));
-        return;
-      }
-      imageUrlsRef.current = urls;
-      setImageUrls(urls);
-    };
-    loadImages();
-    return () => {
-      cancelled = true;
-      const urls = imageUrlsRef.current;
-      imageUrlsRef.current = {};
-      Object.values(urls).forEach((url) => URL.revokeObjectURL(url));
-    };
-  }, [data.items, api]);
+    setLoadingImageIds(new Set());
+  }, [data.items]);
+
+  useEffect(() => () => {
+    const urls = imageUrlsRef.current;
+    imageUrlsRef.current = {};
+    Object.values(urls).forEach((url) => URL.revokeObjectURL(url));
+  }, []);
 
   const query = useMemo(() => {
     const q = new URLSearchParams();
@@ -73,6 +55,30 @@ export default function TaskList({ api, role }) {
       load();
     } catch {
       alert("Delete failed (admin only).");
+    }
+  };
+
+  const openImage = async (task) => {
+    const existingUrl = imageUrlsRef.current[task.id];
+    if (existingUrl) {
+      window.open(existingUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (loadingImageIds.has(task.id)) return;
+    setLoadingImageIds((ids) => new Set(ids).add(task.id));
+    try {
+      const blob = await api.get(`fractals/${task.id}/image`).blob();
+      const url = URL.createObjectURL(blob);
+      imageUrlsRef.current = { ...imageUrlsRef.current, [task.id]: url };
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch {
+      setErr("Failed to load image.");
+    } finally {
+      setLoadingImageIds((ids) => {
+        const next = new Set(ids);
+        next.delete(task.id);
+        return next;
+      });
     }
   };
 
@@ -125,8 +131,10 @@ export default function TaskList({ api, role }) {
               <td>{t.max_iter}</td>
               <td>{t.duration_ms ?? "-"}</td>
               <td>
-                {imageUrls[t.id] ? (
-                  <a href={imageUrls[t.id]} target="_blank" rel="noreferrer">open</a>
+                {t.image_exists ? (
+                  <button onClick={() => openImage(t)} disabled={loadingImageIds.has(t.id)}>
+                    {loadingImageIds.has(t.id) ? "loading…" : "open"}
+                  </button>
                 ) : "-"}
               </td>
               {role === "admin" && (
