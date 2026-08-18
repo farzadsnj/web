@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { login, v1 } from "./api";
+import { clearToken, readToken, writeToken } from "./storage";
 import Login from "./components/Login";
 import GenerateForm from "./components/GenerateForm";
 import TaskList from "./components/TaskList";
 
 export default function App() {
-  const [token, setToken] = useState(localStorage.getItem("jwt") || "");
+  const [token, setToken] = useState(readToken);
   const [me, setMe] = useState(null); // { username, role } decoded from JWT payload (optional)
   const authed = !!token;
 
@@ -14,8 +15,13 @@ export default function App() {
     try {
       const payload = JSON.parse(atob(token.split(".")[1]));
       setMe({ username: payload.sub, role: payload.role });
-    } catch {
+    } catch (e) {
+      // An undecodable token cannot be used against the API either, so drop it
+      // instead of leaving the app in a half-signed-in state.
+      console.error("Discarding unreadable JWT:", e);
       setMe(null);
+      clearToken();
+      setToken("");
     }
   }, [token]);
 
@@ -23,11 +29,12 @@ export default function App() {
 
   const handleLogin = async (u, p) => {
     const res = await login(u, p);
-    localStorage.setItem("jwt", res.access_token);
+    if (!res?.access_token) throw new Error("Login response did not contain a token");
+    writeToken(res.access_token);
     setToken(res.access_token);
   };
   const handleLogout = () => {
-    localStorage.removeItem("jwt");
+    clearToken();
     setToken("");
   };
 

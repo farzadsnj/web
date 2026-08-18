@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { apiErrorMessage } from "../api";
 
 const defaults = {
   fractal: "mandelbrot",
@@ -29,7 +30,8 @@ export default function GenerateForm({ api }) {
       const res = await api.post("fractals/generate", { json: form }).json();
       setLast(res);
     } catch (e) {
-      setErr("Generation failed.");
+      console.error("Fractal generation request failed:", e);
+      setErr(await apiErrorMessage(e, "Generation failed."));
     } finally {
       setBusy(false);
     }
