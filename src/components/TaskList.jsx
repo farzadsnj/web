@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { apiErrorMessage } from "../api";
 
 export default function TaskList({ api, role }) {
   const [status, setStatus] = useState("");
-  const [sort, setSort] = useState("-created_at");
+  const [sort, setSort] = useState("-createdAt");
   const [limit, setLimit] = useState(10);
   const [offset, setOffset] = useState(0);
   const [data, setData] = useState({ total: 0, items: [] });
@@ -25,21 +26,27 @@ export default function TaskList({ api, role }) {
       const res = await api.get(`fractals?${query}`).json();
       setData(res);
     } catch (e) {
-      setErr("Failed to load tasks.");
+      console.error("Loading tasks failed:", e);
+      setErr(await apiErrorMessage(e, "Failed to load tasks."));
     } finally {
       setBusy(false);
     }
   };
 
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [query]);
+  useEffect(() => {
+    load().catch((e) => console.error("Unexpected error while loading tasks:", e));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load() is recreated on every render
+  }, [query]);
 
   const del = async (id) => {
     if (!confirm("Delete this task? (admin only)")) return;
+    setErr("");
     try {
       await api.delete(`fractals/${id}`).json();
-      load();
+      await load();
     } catch (e) {
-      alert("Delete failed (admin only).");
+      console.error(`Deleting task ${id} failed:`, e);
+      setErr(await apiErrorMessage(e, "Delete failed."));
     }
   };
 
@@ -59,8 +66,8 @@ export default function TaskList({ api, role }) {
 
         <label>Sort</label>
         <select value={sort} onChange={(e) => setSort(e.target.value)}>
-          <option value="-created_at">Newest</option>
-          <option value="created_at">Oldest</option>
+          <option value="-createdAt">Newest</option>
+          <option value="createdAt">Oldest</option>
           <option value="-duration_ms">Longest duration</option>
           <option value="duration_ms">Shortest duration</option>
           <option value="-max_iter">Max iter desc</option>

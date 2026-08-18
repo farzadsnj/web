@@ -1,7 +1,7 @@
 import { PNG } from "pngjs";
 import fs from "fs/promises";
 
-function colorFromIter(it, maxIter, zr, zi) {
+function colorFromIter(it, maxIter) {
   if (it >= maxIter) return [0, 0, 0];
   const hue = Math.floor((255 * it) / maxIter) % 255;
   return [hue, 255 - hue, (hue * 2) % 255];
@@ -42,12 +42,16 @@ export async function generateFractalPNG({
         zr = zr2;
         it++;
       }
-      const [r, g, b] = colorFromIter(it, maxIter, zr, zi);
+      const [r, g, b] = colorFromIter(it, maxIter);
       const idx = (y * width + x) << 2;
       data[idx] = r; data[idx + 1] = g; data[idx + 2] = b; data[idx + 3] = 255;
     }
   }
 
   const buffer = PNG.sync.write(png, { colorType: 2 });
-  await fs.writeFile(outPath, buffer);
+  try {
+    await fs.writeFile(outPath, buffer);
+  } catch (e) {
+    throw new Error(`Could not write fractal image to ${outPath}`, { cause: e });
+  }
 }

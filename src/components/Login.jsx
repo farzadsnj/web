@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { apiErrorMessage } from "../api";
 
 export default function Login({ onLogin }) {
   const [username, setU] = useState("bob");
@@ -11,7 +12,8 @@ export default function Login({ onLogin }) {
     try {
       await onLogin(username, password);
     } catch (e) {
-      setErr("Invalid credentials or server unreachable.");
+      console.error("Login failed:", e);
+      setErr(await apiErrorMessage(e, "Login failed."));
     }
   };
 
